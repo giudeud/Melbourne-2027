@@ -94,7 +94,7 @@ export default function Finance() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Financial Tracker" subtitle="Reserva para a Austrália — meta sem contar a passagem de saída." />
+      <PageHeader title="Reserva Melbourne" subtitle="Reserva para a Austrália — meta sem contar a passagem de saída. Fonte única: o Finance lê estes depósitos." />
 
       <div className="grid md:grid-cols-4 gap-3">
         <Card className="p-4 md:col-span-2">

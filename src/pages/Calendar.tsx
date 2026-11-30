@@ -8,12 +8,14 @@ import { MONTHS_LONG, WEEKDAYS, fmtDate, parseDate, toISODate, todayISO, uid } f
 import { Button, Card, Empty, Field, Input, Modal, PageHeader, Segmented, Select, Textarea } from '../components/ui';
 import { TaskModal } from '../components/TaskModal';
 import { navigate } from '../lib/nav';
+import { occurrencesBetween } from '../lib/reminders';
 
-type Kind = 'task' | 'sprint' | 'document' | 'interview' | 'immigration' | 'exam' | 'travel' | 'other';
+type Kind = 'task' | 'deadline' | 'reminder' | 'finance' | 'sprint' | 'document' | 'interview' | 'immigration' | 'exam' | 'travel' | 'other';
 
 interface Item {
   key: string;
   date: string;
+  time?: string | null;
   title: string;
   kind: Kind;
   done?: boolean;
@@ -22,7 +24,10 @@ interface Item {
 }
 
 const KIND: Record<Kind, { label: string; color: string }> = {
-  task: { label: 'Prazos de tarefas', color: '#3F3F46' },
+  task: { label: 'Tarefas', color: '#3F3F46' },
+  deadline: { label: 'Deadlines', color: '#B42318' },
+  reminder: { label: 'Lembretes', color: '#D97706' },
+  finance: { label: 'Pagamentos', color: '#3F7D58' },
   sprint: { label: 'Sprints', color: '#4B6584' },
   document: { label: 'Documentos', color: '#7C6F64' },
   exam: { label: 'Exames', color: '#7A5C8E' },
@@ -76,20 +81,38 @@ function EventModal({ ev, onClose }: { ev: CalendarEvent; onClose: () => void })
 const startOfWeek = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
-export default function CalendarPage() {
+export default function CalendarPage({ embedded, tasksOnly }: { embedded?: boolean; tasksOnly?: boolean } = {}) {
   const { data } = useStore();
   const [view, setView] = useState<'month' | 'week' | 'list'>('month');
   const [cursor, setCursor] = useState(() => parseDate(todayISO())!);
-  const [hidden, setHidden] = useState<Set<Kind>>(new Set());
+  const [hidden, setHidden] = useState<Set<Kind>>(() =>
+    tasksOnly ? new Set<Kind>(['reminder', 'finance', 'sprint', 'document', 'interview', 'immigration', 'exam', 'travel', 'other']) : new Set(),
+  );
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const today = todayISO();
 
   const items = useMemo(() => {
     const out: Item[] = [];
+    const rangeFrom = toISODate(addDays(new Date(cursor.getFullYear(), cursor.getMonth(), 1), -7));
+    const rangeTo = toISODate(new Date(cursor.getFullYear(), cursor.getMonth() + (view === 'list' ? 7 : 1), 7));
     data.tasks.forEach((t) => {
-      if (t.dueDate)
-        out.push({ key: 't' + t.id, date: t.dueDate, title: t.title, kind: 'task', done: t.status === 'done', overdue: t.status !== 'done' && t.dueDate < today, onOpen: () => setEditingTask(t) });
+      const day = t.scheduledDate ?? t.dueDate;
+      if (day)
+        out.push({ key: 't' + t.id, date: day, time: t.dueDate === day ? t.dueTime : null, title: t.title, kind: t.hardDeadline && t.dueDate === day ? 'deadline' : 'task', done: t.status === 'done', overdue: t.status !== 'done' && !!t.dueDate && t.dueDate < today, onOpen: () => setEditingTask(t) });
+      if (t.dueDate && t.scheduledDate && t.dueDate !== t.scheduledDate && t.status !== 'done')
+        out.push({ key: 'td' + t.id, date: t.dueDate, time: t.dueTime, title: `Prazo: ${t.title}`, kind: t.hardDeadline ? 'deadline' : 'task', overdue: t.dueDate < today, onOpen: () => setEditingTask(t) });
+    });
+    data.projects.forEach((p) => {
+      if (p.deadline && p.status !== 'done') out.push({ key: 'p' + p.id, date: p.deadline, title: `${p.hardDeadline ? 'DEADLINE ' : 'Prazo '}projeto: ${p.name}`, kind: p.hardDeadline ? 'deadline' : 'task', onOpen: () => navigate(`projects/${p.id}`) });
+    });
+    data.reminders.filter((r) => r.enabled).forEach((r) =>
+      occurrencesBetween(r, rangeFrom, rangeTo).forEach((d) => out.push({ key: `r${r.id}${d}`, date: d, time: r.time, title: r.title, kind: 'reminder', onOpen: () => navigate('reminders') })),
+    );
+    data.transactions.forEach((x) => {
+      const d = x.date ?? x.dueDate;
+      if (d && x.status !== 'cancelled')
+        out.push({ key: 'x' + x.id, date: d, title: `${x.type === 'income' ? '↓' : '↑'} ${x.description}`, kind: 'finance', done: x.status === 'paid' || x.status === 'received', onOpen: () => navigate('finance') });
     });
     data.sprints.forEach((s) => {
       const short = s.name.split('—')[0].trim();
@@ -106,8 +129,10 @@ export default function CalendarPage() {
     if (data.visa.openDate) out.push({ key: 'vo', date: data.visa.openDate, title: 'Abertura cota 462', kind: 'immigration', onOpen: () => navigate('visa') });
     if (data.visa.closeDate) out.push({ key: 'vc', date: data.visa.closeDate, title: 'Fechamento cota 462', kind: 'immigration', onOpen: () => navigate('visa') });
     data.events.forEach((e) => out.push({ key: 'e' + e.id, date: e.date, title: e.title, kind: e.type as Kind, onOpen: () => setEditingEvent(e) }));
-    return out.filter((i) => !hidden.has(i.kind)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.title.localeCompare(b.title)));
-  }, [data, hidden, today]);
+    return out
+      .filter((i) => !hidden.has(i.kind))
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.time ?? '99') < (b.time ?? '99') ? -1 : (a.time ?? '99') > (b.time ?? '99') ? 1 : a.title.localeCompare(b.title)));
+  }, [data, hidden, today, cursor, view]);
 
   const byDate = useMemo(() => {
     const m = new Map<string, Item[]>();
@@ -139,7 +164,7 @@ export default function CalendarPage() {
       title={i.title}
     >
       <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: KIND[i.kind].color }} />
-      <span className="truncate">{i.title}</span>
+      <span className="truncate">{i.time ? <span className="text-ink-faint mr-1">{i.time}</span> : null}{i.title}</span>
     </button>
   );
 
@@ -234,11 +259,13 @@ export default function CalendarPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Deadlines & Calendar"
-        subtitle="Prazos de tarefas, sprints, documentos, entrevistas, imigração e viagem em um só lugar."
-        actions={<Button variant="primary" onClick={() => addOn(today)}><Plus size={15} /> Novo evento</Button>}
-      />
+      {!embedded && (
+        <PageHeader
+          title="Calendar"
+          subtitle="Calendário unificado: tarefas, deadlines, lembretes, pagamentos, sprints, documentos, entrevistas, imigração e viagem."
+          actions={<Button variant="primary" onClick={() => addOn(today)}><Plus size={15} /> Novo evento</Button>}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex items-center gap-1">
           <Button size="sm" variant="ghost" onClick={() => move(-1)} aria-label="Anterior"><ChevronLeft size={16} /></Button>

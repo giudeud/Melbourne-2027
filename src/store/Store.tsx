@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AppData } from '../types';
-import { buildSeed } from '../data/seed';
+import { buildSeed, migrate } from '../data/migrate';
+import { diffHistory, HISTORY_LIMIT } from '../lib/history';
 import { db, type AppUser } from '../lib/backend';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -17,23 +18,8 @@ interface StoreValue {
 
 const Ctx = createContext<StoreValue | null>(null);
 
-/** Fill in any keys missing from older saves so the app never crashes on upgrade. */
-export function normalize(d: Partial<AppData>): AppData {
-  const seed = buildSeed();
-  return {
-    ...seed,
-    ...d,
-    finance: { ...seed.finance, ...(d.finance ?? {}), rate: { ...seed.finance.rate, ...(d.finance?.rate ?? {}) } },
-    visa: { ...seed.visa, ...(d.visa ?? {}) },
-    aupair: { ...seed.aupair, ...(d.aupair ?? {}) },
-    settings: { ...seed.settings, ...(d.settings ?? {}) },
-    tasks: (d.tasks ?? seed.tasks).map((t) => ({ ...t, checklist: t.checklist ?? [], attachments: t.attachments ?? [] })),
-    documents: (d.documents ?? seed.documents).map((x) => ({
-      ...x,
-      translationSteps: x.translationSteps ?? { quote: false, sent: false, received: false, reviewed: false, stored: false },
-    })),
-  } as AppData;
-}
+/** Kept for compatibility: brings any stored dataset up to date (see data/migrate.ts). */
+export const normalize = (d: Partial<AppData>) => migrate(d);
 
 export function StoreProvider({ user, children }: { user: AppUser; children: ReactNode }) {
   const [data, setData] = useState<AppData | null>(null);
@@ -50,8 +36,10 @@ export function StoreProvider({ user, children }: { user: AppUser; children: Rea
       .then(async (loaded) => {
         if (!alive) return;
         if (loaded) {
-          setData(normalize(loaded));
+          const migrated = normalize(loaded);
+          setData(migrated);
           setLastSaved(loaded.updatedAt ?? null);
+          if ((loaded.version ?? 1) !== migrated.version) await db.save(user.id, migrated);
         } else {
           const seed = buildSeed();
           seed.settings.userName = user.name;
@@ -105,7 +93,14 @@ export function StoreProvider({ user, children }: { user: AppUser; children: Rea
     (fn: (d: AppData) => AppData) => {
       setData((prev) => {
         if (!prev) return prev;
-        const next = { ...fn(prev), updatedAt: new Date().toISOString() };
+        const changed = fn(prev);
+        if (changed === prev) return prev;
+        const entries = diffHistory(prev, changed);
+        const next = {
+          ...changed,
+          history: entries.length ? [...entries.reverse(), ...changed.history].slice(0, HISTORY_LIMIT) : changed.history,
+          updatedAt: new Date().toISOString(),
+        };
         schedule(next);
         return next;
       });

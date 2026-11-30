@@ -1,4 +1,17 @@
-# MELBOURNE ’27 — Work & Holiday / Au Pair
+# Personal Command Center
+
+Centro de controle pessoal e profissional: tarefas, projetos, finanças (PF/PJ), Melbourne, imigração, calendário, lembretes e histórico — **uma única fonte de dados**.
+Arquitetura e integrações: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+**Módulos:** Dashboard · My Tasks (lista/calendário/Kanban) · Projects · Finance · Melbourne · Personal · Immigration & Documents · Calendar · Reminders · Notes & Logs · History · Settings.
+
+**Destaques:** priorização automática (prazo, urgência, dependências, impacto financeiro, esforço) · dependências entre tarefas · alertas de sobrecarga e conflito ·
+replanejamento que nunca altera deadlines · comandos em linguagem natural com confirmação · lembretes com notificação e exportação `.ics` ·
+importação de planilhas .xlsx/.csv sem duplicar · histórico com restauração · fuso America/Sao_Paulo.
+
+---
+
+## Módulo Melbourne (antigo MELBOURNE ’27)
 
 Painel pessoal para organizar a mudança para Melbourne (meados de 2027) via **Work and Holiday Visa subclass 462** + programa **Au Pair (AIFS)**.
 Combina Kanban (Trello), páginas editáveis (Notion) e sprints (Scrum).

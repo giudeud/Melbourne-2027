@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import type { AppData } from '../types';
 import { useStore } from '../store/Store';
-import { buildSeed } from '../data/seed';
+import { buildSeed } from '../data/migrate';
+import { isPlanFile, mergePlan, planCounts } from '../lib/plan';
 import { auth, backendMode, db } from '../lib/backend';
 import { categoryLabel, docStatusLabel, priorityLabel, statusLabel } from '../lib/constants';
 import { downloadFile, fmtDateTime, toCSV } from '../lib/utils';
@@ -17,8 +18,8 @@ export default function SettingsPage() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const stamp = new Date().toISOString().slice(0, 10);
 
-  const exportJSON = () => downloadFile(`melbourne27-backup-${stamp}.json`, JSON.stringify(data, null, 2), 'application/json');
-  const exportCSV = (kind: 'tasks' | 'documents' | 'deposits' | 'notes') => {
+  const exportJSON = () => downloadFile(`command-center-backup-${stamp}.json`, JSON.stringify(data, null, 2), 'application/json');
+  const exportCSV = (kind: 'tasks' | 'documents' | 'deposits' | 'notes' | 'transactions') => {
     let rows: Record<string, unknown>[] = [];
     if (kind === 'tasks')
       rows = data.tasks.map((t) => ({
@@ -33,6 +34,12 @@ export default function SettingsPage() {
         concluida_em: t.completedAt?.slice(0, 10) ?? '',
         checklist: t.checklist.map((c) => `${c.done ? '[x]' : '[ ]'} ${c.text}`).join(' | '),
         anexos: t.attachments.filter((a) => a.kind === 'link').map((a) => a.url).join(' | '),
+        projeto: data.projects.find((p) => p.id === t.projectId)?.name ?? '',
+        dia_planejado: t.scheduledDate ?? '',
+        horario: t.dueTime ?? '',
+        deadline_absoluto: t.hardDeadline ? 'sim' : '',
+        estimativa_min: t.estimateMin ?? '',
+        depende_de: t.dependsOn.map((id) => data.tasks.find((x) => x.id === id)?.title ?? id).join(' | '),
         observacoes: t.notes,
       }));
     if (kind === 'documents')
@@ -42,16 +49,31 @@ export default function SettingsPage() {
       }));
     if (kind === 'deposits')
       rows = data.finance.deposits.map((d) => ({ data: d.date, valor: d.amount, moeda: d.currency, cotacao_brl_por_aud: d.rateBrlPerAud, valor_aud: d.amountAud.toFixed(2), observacao: d.note }));
+    if (kind === 'transactions')
+      rows = data.transactions.map((x) => ({
+        descricao: x.description, tipo: x.type === 'income' ? 'receita' : 'despesa', status: x.status, valor: x.amount ?? '', moeda: x.currency, vencimento: x.dueDate ?? '',
+        data_efetiva: x.date ?? '', conta: x.scope ?? '', categoria: x.category, projeto: data.projects.find((p) => p.id === x.projectId)?.name ?? '', observacoes: x.notes,
+      }));
     if (kind === 'notes') rows = data.notes.map((n) => ({ data: n.date, categoria: n.category, titulo: n.title, conteudo: n.body, links: n.links }));
     if (!rows.length) return setMsg({ ok: false, text: 'Não há dados para exportar nessa categoria.' });
-    downloadFile(`melbourne27-${kind}-${stamp}.csv`, '﻿' + toCSV(rows), 'text/csv');
+    downloadFile(`command-center-${kind}-${stamp}.csv`, '﻿' + toCSV(rows), 'text/csv');
   };
 
   const importJSON = async (f?: File) => {
     if (!f) return;
     try {
-      const parsed = JSON.parse(await f.text()) as AppData;
-      if (!parsed || !Array.isArray(parsed.tasks)) throw new Error('Arquivo não parece ser um backup do MELBOURNE ’27.');
+      const raw = JSON.parse(await f.text());
+      if (isPlanFile(raw)) {
+        const c = planCounts(data, raw);
+        const total = Object.values(c).reduce((a, n) => a + n, 0);
+        if (!total) return setMsg({ ok: true, text: `O plano “${raw.name}” já está todo no sistema. Nada foi duplicado.` });
+        if (!confirm(`Mesclar o plano “${raw.name}”?\n\nNovos itens: ${c.projects} projetos, ${c.tasks} tarefas, ${c.transactions} lançamentos, ${c.reminders} lembretes, ${c.contacts} pessoas, ${c.documents} documentos.\n\nNada existente será alterado ou duplicado.`)) return;
+        update((d) => mergePlan(d, raw));
+        setMsg({ ok: true, text: `Plano “${raw.name}” mesclado: ${c.tasks} tarefas, ${c.projects} projetos, ${c.reminders} lembretes.` });
+        return;
+      }
+      const parsed = raw as AppData;
+      if (!parsed || !Array.isArray(parsed.tasks)) throw new Error('Arquivo não parece ser um backup do Command Center / MELBOURNE ’27.');
       if (!confirm('Importar este backup vai substituir todos os dados atuais. Continuar?')) return;
       replaceAll(parsed);
       setMsg({ ok: true, text: 'Backup importado com sucesso.' });
@@ -93,7 +115,11 @@ export default function SettingsPage() {
         <Card className="p-5 grid sm:grid-cols-2 gap-3">
           <Field label="Seu nome"><Input value={s.userName} onChange={(e) => set({ userName: e.target.value })} /></Field>
           <Field label="Conta"><Input value={user.email} disabled /></Field>
-          <Field label="Data-alvo da mudança" hint="Usada na contagem regressiva."><Input type="date" value={s.moveDate} onChange={(e) => set({ moveDate: e.target.value })} /></Field>
+          <Field label="Capacidade diária (horas)" hint="Usada nos alertas de sobrecarga e no replanejamento.">
+            <Input type="number" min={1} max={16} step={0.5} value={(s.dailyCapacityMin || 480) / 60} onChange={(e) => set({ dailyCapacityMin: Math.round(Number(e.target.value || 8) * 60) })} />
+          </Field>
+          <Field label="Fuso horário"><Input value="America/Sao_Paulo (Brasília)" disabled /></Field>
+          <Field label="Data-alvo da mudança para Melbourne" hint="Usada na contagem regressiva do módulo Melbourne."><Input type="date" value={s.moveDate} onChange={(e) => set({ moveDate: e.target.value })} /></Field>
           <Field label="Texto da previsão"><Input value={s.moveLabel} onChange={(e) => set({ moveLabel: e.target.value })} /></Field>
         </Card>
       </div>
@@ -119,13 +145,14 @@ export default function SettingsPage() {
             <Button variant="primary" onClick={exportJSON}><Download size={14} /> Backup completo (JSON)</Button>
             <Button onClick={() => exportCSV('tasks')}><Download size={14} /> Tarefas (CSV)</Button>
             <Button onClick={() => exportCSV('documents')}><Download size={14} /> Documentos (CSV)</Button>
-            <Button onClick={() => exportCSV('deposits')}><Download size={14} /> Depósitos (CSV)</Button>
+            <Button onClick={() => exportCSV('transactions')}><Download size={14} /> Finance (CSV)</Button>
+            <Button onClick={() => exportCSV('deposits')}><Download size={14} /> Reserva Melbourne (CSV)</Button>
             <Button onClick={() => exportCSV('notes')}><Download size={14} /> Notas (CSV)</Button>
           </div>
           <div className="pt-3 border-t border-line flex flex-wrap items-center gap-2">
             <input ref={importRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => importJSON(e.target.files?.[0])} />
-            <Button onClick={() => importRef.current?.click()}><Upload size={14} /> Importar backup (JSON)</Button>
-            <span className="text-xs text-ink-faint">Substitui os dados atuais.</span>
+            <Button onClick={() => importRef.current?.click()}><Upload size={14} /> Importar plano ou backup (JSON)</Button>
+            <span className="text-xs text-ink-faint">Plano: mescla sem duplicar. Backup completo: substitui os dados atuais (pede confirmação).</span>
           </div>
         </Card>
       </div>

@@ -62,26 +62,27 @@ function DocModal({ doc, onClose }: { doc: DocumentItem; onClose: () => void }) 
   );
 }
 
-export default function Documents() {
+export default function Documents({ filter, title = 'Document Center' }: { filter?: (d: DocumentItem) => boolean; title?: string } = {}) {
   const { data, update } = useStore();
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [status, setStatus] = useState('all');
   const [cat, setCat] = useState('all');
   const [editing, setEditing] = useState<DocumentItem | null>(null);
 
-  const list = useMemo(() => data.documents.filter((d) => (status === 'all' || d.status === status) && (cat === 'all' || d.category === cat)), [data.documents, status, cat]);
-  const translation = data.documents.filter((d) => d.needsTranslation !== 'no');
+  const docs = useMemo(() => (filter ? data.documents.filter(filter) : data.documents), [data.documents, filter]);
+  const list = useMemo(() => docs.filter((d) => (status === 'all' || d.status === status) && (cat === 'all' || d.category === cat)), [docs, status, cat]);
+  const translation = docs.filter((d) => d.needsTranslation !== 'no');
   const del = (d: DocumentItem) => confirm(`Excluir “${d.name}”?`) && update((x) => ({ ...x, documents: x.documents.filter((y) => y.id !== d.id) }));
   const patch = (id: string, p: Partial<DocumentItem>) => update((x) => ({ ...x, documents: x.documents.map((y) => (y.id === id ? { ...y, ...p } : y)) }));
 
-  const ready = data.documents.filter((d) => d.status === 'approved' || d.status === 'translated' || (d.status === 'received' && d.needsTranslation === 'no')).length;
+  const ready = docs.filter((d) => d.status === 'approved' || d.status === 'translated' || (d.status === 'received' && d.needsTranslation === 'no')).length;
 
   return (
     <div className="space-y-8">
       <div>
         <PageHeader
-          title="Document Center"
-          subtitle={`${ready} de ${data.documents.length} documentos prontos.`}
+          title={title}
+          subtitle={`${ready} de ${docs.length} documentos prontos.`}
           actions={<Button variant="primary" onClick={() => setEditing(blank())}><Plus size={15} /> Novo documento</Button>}
         />
         <div className="flex flex-wrap gap-2 items-center mb-4">

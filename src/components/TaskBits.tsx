@@ -1,13 +1,14 @@
 import clsx from 'clsx';
-import { CalendarDays, CheckSquare, Paperclip, Pencil, Search, Trash2, X } from 'lucide-react';
+import { CalendarDays, CheckSquare, Clock, Lock, Paperclip, Pencil, Search, Trash2, X } from 'lucide-react';
 import type { Task } from '../types';
-import { CATEGORIES, PRIORITIES, STATUSES } from '../lib/constants';
+import { CATEGORIES, PRIORITIES, PROJECT_IDS, STATUSES } from '../lib/constants';
+import { blockers, taskMap } from '../lib/engine';
 import { emptyFilters, type TaskFilters } from '../lib/tasks';
 import { fmtDate, isOverdue, daysUntil } from '../lib/utils';
 import { useStore } from '../store/Store';
 import { Button, CategoryTag, IconButton, Input, PriorityBadge, Select } from './ui';
 
-export function FiltersBar({ f, setF, hideStatus }: { f: TaskFilters; setF: (f: TaskFilters) => void; hideStatus?: boolean }) {
+export function FiltersBar({ f, setF, hideStatus, melbourne, hideProject }: { f: TaskFilters; setF: (f: TaskFilters) => void; hideStatus?: boolean; melbourne?: boolean; hideProject?: boolean }) {
   const { data } = useStore();
   const active = JSON.stringify(f) !== JSON.stringify(emptyFilters);
   return (
@@ -16,19 +17,28 @@ export function FiltersBar({ f, setF, hideStatus }: { f: TaskFilters; setF: (f: 
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
         <Input className="pl-8" placeholder="Pesquisar tarefa…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} aria-label="Pesquisar tarefa" />
       </div>
-      <Select className="w-auto" value={f.sprint} onChange={(e) => setF({ ...f, sprint: e.target.value })} aria-label="Filtrar por sprint">
+      {!hideProject && (
+        <Select className="w-auto" value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })} aria-label="Filtrar por projeto">
+          <option value="all">Todos os projetos</option>
+          <option value="none">Sem projeto</option>
+          {data.projects.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </Select>
+      )}
+      {melbourne && <Select className="w-auto" value={f.sprint} onChange={(e) => setF({ ...f, sprint: e.target.value })} aria-label="Filtrar por sprint">
         <option value="all">Todas as sprints</option>
         <option value="none">Sem sprint</option>
         {data.sprints.map((s) => (
           <option key={s.id} value={s.id}>{s.name.split('—')[0].trim()}</option>
         ))}
-      </Select>
-      <Select className="w-auto" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} aria-label="Filtrar por categoria">
+      </Select>}
+      {melbourne && <Select className="w-auto" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} aria-label="Filtrar por categoria">
         <option value="all">Todas as categorias</option>
         {CATEGORIES.map((c) => (
           <option key={c.id} value={c.id}>{c.label}</option>
         ))}
-      </Select>
+      </Select>}
       <Select className="w-auto" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })} aria-label="Filtrar por prioridade">
         <option value="all">Todas as prioridades</option>
         {PRIORITIES.map((c) => (
@@ -60,6 +70,30 @@ export function FiltersBar({ f, setF, hideStatus }: { f: TaskFilters; setF: (f: 
   );
 }
 
+export function ProjectTag({ id }: { id: string | null }) {
+  const { data } = useStore();
+  const p = data.projects.find((x) => x.id === id);
+  if (!p) return null;
+  return (
+    <a href={`#/projects/${p.id}`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted whitespace-nowrap hover:text-ink">
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: p.color }} />
+      {p.name}
+    </a>
+  );
+}
+
+export function BlockedBadge({ t }: { t: Task }) {
+  const { data } = useStore();
+  if (t.status === 'done' || !t.dependsOn.length) return null;
+  const b = blockers(t, taskMap(data));
+  if (!b.length) return null;
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted" title={`Aguardando: ${b.map((x) => x.title).join(' · ')}`}>
+      <Lock size={11} /> aguardando {b.length}
+    </span>
+  );
+}
+
 export function DueLabel({ t }: { t: Task }) {
   if (!t.dueDate) return null;
   const over = isOverdue(t.dueDate, t.status === 'done');
@@ -67,8 +101,10 @@ export function DueLabel({ t }: { t: Task }) {
   const soon = !over && t.status !== 'done' && n <= 7;
   return (
     <span className={clsx('inline-flex items-center gap-1 text-[11px]', over ? 'text-crit font-medium' : soon ? 'text-warn font-medium' : 'text-ink-muted')}>
-      <CalendarDays size={12} />
+      {t.hardDeadline ? <Clock size={12} /> : <CalendarDays size={12} />}
+      {t.hardDeadline && 'Deadline '}
       {fmtDate(t.dueDate, false)}
+      {t.dueTime && ` ${t.dueTime}`}
     </span>
   );
 }
@@ -92,7 +128,8 @@ export function TaskCardBody({ t, onEdit, onDelete }: { t: Task; onEdit: () => v
       </div>
       {t.description && <p className="text-xs text-ink-muted mt-1 line-clamp-2">{t.description}</p>}
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <CategoryTag c={t.category} />
+        {t.projectId === PROJECT_IDS.melbourne && t.category !== 'geral' ? <CategoryTag c={t.category} /> : <ProjectTag id={t.projectId} />}
+        <BlockedBadge t={t} />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <PriorityBadge p={t.priority} />

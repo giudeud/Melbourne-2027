@@ -8,7 +8,7 @@ const S2 = 'sprint-02';
 const S3 = 'sprint-03';
 const S4 = 'sprint-04';
 
-const TASKS: Record<CategoryId, Row[]> = {
+const TASKS: Record<Exclude<CategoryId, 'geral'>, Row[]> = {
   documentacao: [
     ['Conferir validade do passaporte brasileiro', 'urgent', S1, '2026-11-30', 'todo', 'O passaporte precisa estar válido durante toda a estadia prevista. Conferir data de expiração e, se necessário, agendar renovação na Polícia Federal.'],
     ['Solicitar diploma da ESPM', 'high', S1, '2026-12-05', 'todo', 'Solicitar o diploma (ou 2ª via) junto à secretaria da ESPM.'],
@@ -183,11 +183,12 @@ function doc(name: string, category: CategoryId, type: string, needsTranslation:
   };
 }
 
-export function buildSeed(): AppData {
+/** Original MELBOURNE ’27 dataset (version 1). The Command Center migration builds on top of it. */
+export function buildMelbourneSeed(): AppData {
   const now = new Date().toISOString();
   const tasks: Task[] = [];
   let i = 0;
-  (Object.keys(TASKS) as CategoryId[]).forEach((cat) => {
+  (Object.keys(TASKS) as Exclude<CategoryId, 'geral'>[]).forEach((cat) => {
     TASKS[cat].forEach(([title, priority, sprint, due, status, description]) => {
       i += 1;
       tasks.push({
@@ -205,6 +206,14 @@ export function buildSeed(): AppData {
         attachments: [],
         order: i,
         completedAt: null,
+        projectId: 'proj-melbourne',
+        scheduledDate: null,
+        dueTime: null,
+        hardDeadline: false,
+        estimateMin: null,
+        dependsOn: [],
+        financialImpact: cat === 'financeiro',
+        stage: null,
       });
     });
   });
@@ -282,7 +291,31 @@ export function buildSeed(): AppData {
       moveDate: '2027-06-15',
       moveLabel: 'Junho/Julho 2027',
       bannerUrl: '',
+      dailyCapacityMin: 480,
+      notifyEnabled: false,
+      lastDailySummary: null,
+      lastWeeklySummary: null,
     },
     updatedAt: now,
+    projects: [],
+    transactions: [],
+    reminders: [],
+    contacts: [],
+    history: [],
+    imports: [],
+    usVisa: {
+      visaType: 'B1/B2',
+      previousExpiry: '',
+      status: '',
+      ds160Id: '',
+      ds160Status: '',
+      feeStatus: 'not_paid',
+      feeReceiptUrl: '',
+      confirmationUrl: '',
+      interview: 'unknown',
+      interviewDate: null,
+      lastChecked: null,
+      notes: '',
+    },
   };
 }

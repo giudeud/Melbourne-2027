@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, Circle, CircleDashed, ListTodo, Plane } from 'lucide-react';
 import { useStore } from '../store/Store';
 import { stats, setTaskStatus } from '../lib/tasks';
-import { CATEGORIES } from '../lib/constants';
+import { MELBOURNE_CATEGORIES as CATEGORIES, PROJECT_IDS } from '../lib/constants';
 import { daysUntil, fmtDate, fmtMoney, pct, relativeDue } from '../lib/utils';
 import { Badge, Card, CategoryTag, PriorityBadge, Progress, SectionTitle } from '../components/ui';
 import { MelbourneSkyline } from '../components/Skyline';
@@ -27,29 +27,30 @@ function Stat({ label, value, icon, tone, href }: { label: string; value: string
 export default function Overview() {
   const { data, update } = useStore();
   const [editing, setEditing] = useState<Task | null>(null);
-  const s = stats(data.tasks);
+  const mtasks = useMemo(() => data.tasks.filter((t) => t.projectId === PROJECT_IDS.melbourne), [data.tasks]);
+  const s = stats(mtasks);
   const days = daysUntil(data.settings.moveDate);
 
   const upcoming = useMemo(
     () =>
-      data.tasks
+      mtasks
         .filter((t) => t.status !== 'done' && t.dueDate)
         .sort((a, b) => (a.dueDate! < b.dueDate! ? -1 : 1))
         .slice(0, 6),
-    [data.tasks],
+    [mtasks],
   );
-  const nextDeadlines = data.tasks.filter((t) => t.status !== 'done' && t.dueDate && (daysUntil(t.dueDate) ?? 99) >= 0 && (daysUntil(t.dueDate) ?? 99) <= 14).length;
+  const nextDeadlines = mtasks.filter((t) => t.status !== 'done' && t.dueDate && (daysUntil(t.dueDate) ?? 99) >= 0 && (daysUntil(t.dueDate) ?? 99) <= 14).length;
 
   const focus = useMemo(
     () =>
-      data.tasks
+      mtasks
         .filter((t) => t.status === 'in_progress' || (t.status !== 'done' && (t.priority === 'urgent' || (t.dueDate && (daysUntil(t.dueDate) ?? 99) <= 7))))
         .slice(0, 6),
-    [data.tasks],
+    [mtasks],
   );
 
   const activeSprint = data.sprints.find((x) => x.status === 'active');
-  const sprintTasks = activeSprint ? data.tasks.filter((t) => t.sprintId === activeSprint.id) : [];
+  const sprintTasks = activeSprint ? mtasks.filter((t) => t.sprintId === activeSprint.id) : [];
   const sprintPct = pct(sprintTasks.filter((t) => t.status === 'done').length, sprintTasks.length);
 
   const saved = data.finance.deposits.reduce((a, d) => a + d.amountAud, 0);
@@ -58,7 +59,7 @@ export default function Overview() {
   const status =
     s.overdue > 0
       ? { label: 'Atenção: há pendências atrasadas', tone: 'crit' as const }
-      : data.tasks.some((t) => t.status !== 'done' && t.priority === 'urgent')
+      : mtasks.some((t) => t.status !== 'done' && t.priority === 'urgent')
         ? { label: 'Em andamento — prioridades urgentes abertas', tone: 'warn' as const }
         : s.progress === 100
           ? { label: 'Concluído', tone: 'ok' as const }
@@ -113,17 +114,17 @@ export default function Overview() {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
-        <Stat label="Total de tarefas" value={s.total} icon={<ListTodo size={16} />} href="#/tasks" />
-        <Stat label="Concluídas" value={s.done} icon={<CheckCircle2 size={16} />} tone="ok" href="#/kanban" />
-        <Stat label="Em andamento" value={s.inProgress} icon={<CircleDashed size={16} />} tone="warn" href="#/kanban" />
-        <Stat label="Pendentes" value={s.pending} icon={<Circle size={16} />} href="#/kanban" />
+        <Stat label="Total de tarefas" value={s.total} icon={<ListTodo size={16} />} href="#/melbourne/kanban" />
+        <Stat label="Concluídas" value={s.done} icon={<CheckCircle2 size={16} />} tone="ok" href="#/melbourne/kanban" />
+        <Stat label="Em andamento" value={s.inProgress} icon={<CircleDashed size={16} />} tone="warn" href="#/melbourne/kanban" />
+        <Stat label="Pendentes" value={s.pending} icon={<Circle size={16} />} href="#/melbourne/kanban" />
         <Stat label="Prazos (14 dias)" value={nextDeadlines} icon={<CalendarClock size={16} />} tone={s.overdue ? 'crit' : undefined} href="#/calendar" />
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <div>
-            <SectionTitle action={<a href="#/tasks" className="text-xs text-ink-muted hover:text-ink inline-flex items-center gap-1">Ver tudo <ArrowRight size={12} /></a>}>
+            <SectionTitle action={<a href="#/melbourne/kanban" className="text-xs text-ink-muted hover:text-ink inline-flex items-center gap-1">Ver tudo <ArrowRight size={12} /></a>}>
               Foco de hoje
             </SectionTitle>
             <Card className="divide-y divide-line">
@@ -180,7 +181,7 @@ export default function Overview() {
         <div className="space-y-6">
           {activeSprint && (
             <div>
-              <SectionTitle action={<a href="#/sprints" className="text-xs text-ink-muted hover:text-ink">Sprints</a>}>Sprint ativa</SectionTitle>
+              <SectionTitle action={<a href="#/melbourne/sprints" className="text-xs text-ink-muted hover:text-ink">Sprints</a>}>Sprint ativa</SectionTitle>
               <Card className="p-4">
                 <p className="font-medium text-sm">{activeSprint.name}</p>
                 <p className="text-xs text-ink-muted mt-1">{activeSprint.periodLabel}</p>
@@ -194,7 +195,7 @@ export default function Overview() {
           )}
 
           <div>
-            <SectionTitle action={<a href="#/finance" className="text-xs text-ink-muted hover:text-ink">Detalhes</a>}>Reserva financeira</SectionTitle>
+            <SectionTitle action={<a href="#/melbourne/reserve" className="text-xs text-ink-muted hover:text-ink">Detalhes</a>}>Reserva financeira</SectionTitle>
             <Card className="p-4">
               <div className="flex items-baseline justify-between">
                 <p className="text-lg font-semibold">{fmtMoney(saved, 'AUD')}</p>
@@ -206,7 +207,7 @@ export default function Overview() {
           </div>
 
           <div>
-            <SectionTitle action={<a href="#/visa" className="text-xs text-ink-muted hover:text-ink">Visa Tracker</a>}>Visto 462</SectionTitle>
+            <SectionTitle action={<a href="#/immigration/visa462" className="text-xs text-ink-muted hover:text-ink">Visa Tracker</a>}>Visto 462</SectionTitle>
             <Card className="p-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm inline-flex items-center gap-2"><Plane size={14} className="text-ink-muted" /> Cota Brasil</span>
@@ -220,7 +221,7 @@ export default function Overview() {
             <SectionTitle>Por categoria</SectionTitle>
             <Card className="p-4 space-y-3">
               {CATEGORIES.map((c) => {
-                const ts = data.tasks.filter((t) => t.category === c.id);
+                const ts = mtasks.filter((t) => t.category === c.id);
                 const p = pct(ts.filter((t) => t.status === 'done').length, ts.length);
                 return (
                   <div key={c.id}>
