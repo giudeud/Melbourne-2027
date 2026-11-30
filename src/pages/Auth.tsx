@@ -30,16 +30,16 @@ export default function AuthScreen({ onAuth }: { onAuth: (u: AppUser) => void })
     <div className="min-h-screen bg-paper grid lg:grid-cols-2">
       <div className="hidden lg:flex flex-col justify-between bg-[#F1EFEA] border-r border-line overflow-hidden">
         <div className="p-10">
-          <p className="font-bold tracking-tight text-xl">MELBOURNE ’27</p>
-          <p className="text-sm text-ink-muted">Work &amp; Holiday / Au Pair</p>
+          <p className="font-bold tracking-tight text-xl">Personal Command Center</p>
+          <p className="text-sm text-ink-muted">Tarefas, projetos, finanças, Melbourne e imigração — em um só lugar.</p>
         </div>
         <MelbourneSkyline className="w-full h-auto" />
       </div>
       <div className="flex items-center justify-center p-6">
         <form onSubmit={submit} className="w-full max-w-sm space-y-4">
           <div className="lg:hidden mb-6">
-            <p className="font-bold tracking-tight text-xl">MELBOURNE ’27</p>
-            <p className="text-sm text-ink-muted">Work &amp; Holiday / Au Pair</p>
+            <p className="font-bold tracking-tight text-xl">Personal Command Center</p>
+            <p className="text-sm text-ink-muted">Seus dados do MELBOURNE ’27 continuam aqui.</p>
           </div>
           <div>
             <h1 className="text-xl font-semibold">{mode === 'signin' ? 'Entrar' : 'Criar conta'}</h1>

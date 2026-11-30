@@ -19,7 +19,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import type { Task, TaskStatus } from '../types';
 import { useStore } from '../store/Store';
-import { STATUSES } from '../lib/constants';
+import { PROJECT_IDS, STATUSES } from '../lib/constants';
 import { applyFilters, deleteTask, emptyFilters, newTask, withCompletion, type TaskFilters } from '../lib/tasks';
 import { Button, PageHeader } from '../components/ui';
 import { FiltersBar, TaskCardBody } from '../components/TaskBits';
@@ -86,9 +86,9 @@ function Column({ id, ids, byId, onEdit, onDelete, onAdd }: { id: TaskStatus; id
   );
 }
 
-export default function Kanban() {
+export default function Kanban({ projectId, embedded }: { projectId?: string; embedded?: boolean } = {}) {
   const { data, update } = useStore();
-  const [f, setF] = useState<TaskFilters>(emptyFilters);
+  const [f, setF] = useState<TaskFilters>(() => ({ ...emptyFilters, project: projectId ?? 'all' }));
   const [editing, setEditing] = useState<Task | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [dragCols, setDragCols] = useState<Cols | null>(null);
@@ -168,23 +168,26 @@ export default function Kanban() {
   };
 
   const del = (t: Task) => {
-    if (confirm(`Excluir a tarefa “${t.title}”?`)) update((d) => deleteTask(d, t.id));
+    if (confirm(`Excluir a tarefa “${t.title}”? (fica registrado no histórico e pode ser restaurado)`)) update((d) => deleteTask(d, t.id));
   };
+  const base = { projectId: projectId ?? (f.project !== 'all' && f.project !== 'none' ? f.project : null), sprintId: f.sprint !== 'all' && f.sprint !== 'none' ? f.sprint : null };
 
   const active = activeId ? byId.get(activeId) : null;
 
   return (
     <div>
-      <PageHeader
-        title="Kanban Board"
-        subtitle="Arraste os cards entre as colunas. Duplo clique ou ícone de lápis para editar."
-        actions={
-          <Button variant="primary" onClick={() => setEditing(newTask({ sprintId: f.sprint !== 'all' && f.sprint !== 'none' ? f.sprint : null }))}>
-            <Plus size={15} /> Nova tarefa
-          </Button>
-        }
-      />
-      <FiltersBar f={f} setF={setF} hideStatus />
+      {!embedded && (
+        <PageHeader
+          title="Kanban Board"
+          subtitle="Arraste os cards entre as colunas. Duplo clique ou ícone de lápis para editar."
+          actions={
+            <Button variant="primary" onClick={() => setEditing(newTask(base))}>
+              <Plus size={15} /> Nova tarefa
+            </Button>
+          }
+        />
+      )}
+      <FiltersBar f={f} setF={setF} hideStatus hideProject={!!projectId} melbourne={projectId === PROJECT_IDS.melbourne} />
       <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onStart} onDragOver={onOver} onDragEnd={onEnd} onDragCancel={() => { setActiveId(null); setDragCols(null); }}>
         <div className="flex lg:grid lg:grid-cols-4 gap-4 overflow-x-auto pb-4 -mx-4 px-4 lg:mx-0 lg:px-0 snap-x lg:snap-none">
           {STATUSES.map((s) => (
@@ -195,7 +198,7 @@ export default function Kanban() {
                 byId={byId}
                 onEdit={setEditing}
                 onDelete={del}
-                onAdd={() => setEditing(newTask({ status: s.id, sprintId: f.sprint !== 'all' && f.sprint !== 'none' ? f.sprint : null }))}
+                onAdd={() => setEditing(newTask({ ...base, status: s.id }))}
               />
             </div>
           ))}

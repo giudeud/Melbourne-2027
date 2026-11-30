@@ -8,7 +8,9 @@ export const CATEGORIES: { id: CategoryId; label: string; short: string; dot: st
   { id: 'imigracao', label: 'Imigração / Visa 462', short: 'Visa 462', dot: '#8C5A3C' },
   { id: 'aupair', label: 'Au Pair / AIFS', short: 'Au Pair', dot: '#7A5C8E' },
   { id: 'viagem', label: 'Planejamento da Viagem', short: 'Viagem', dot: '#3D7A8A' },
+  { id: 'geral', label: 'Geral', short: 'Geral', dot: '#A1A1AA' },
 ];
+export const MELBOURNE_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'geral');
 
 export const categoryLabel = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
 export const categoryDot = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)?.dot ?? '#999';
@@ -89,3 +91,39 @@ export const NOTE_CATEGORIES: { id: NoteCategory; label: string }[] = [
   { id: 'link', label: 'Link importante' },
 ];
 export const noteCategoryLabel = (c: NoteCategory) => NOTE_CATEGORIES.find((x) => x.id === c)?.label ?? c;
+
+export const AREAS: { id: import('../types').Area; label: string }[] = [
+  { id: 'pessoal', label: 'Pessoal' },
+  { id: 'profissional', label: 'Profissional' },
+  { id: 'financeiro', label: 'Financeiro' },
+  { id: 'saude', label: 'Saúde' },
+  { id: 'criativo', label: 'Criativo' },
+  { id: 'imigracao', label: 'Imigração' },
+  { id: 'comunidade', label: 'Comunidade' },
+];
+export const areaLabel = (a: string) => AREAS.find((x) => x.id === a)?.label ?? a;
+
+export const PROJECT_STATUSES: { id: import('../types').ProjectStatus; label: string }[] = [
+  { id: 'planned', label: 'Planejado' },
+  { id: 'active', label: 'Em andamento' },
+  { id: 'paused', label: 'Pausado' },
+  { id: 'done', label: 'Concluído' },
+];
+
+export const TX_STATUS_LABEL: Record<import('../types').TxType, Record<import('../types').TxStatus, string>> = {
+  income: { planned: 'Previsto', pending: 'A receber', received: 'Recebido', paid: 'Recebido', cancelled: 'Cancelado' },
+  expense: { planned: 'Previsto', pending: 'A pagar', paid: 'Pago', received: 'Pago', cancelled: 'Cancelado' },
+};
+
+export const RECURRENCES: { id: import('../types').Recurrence; label: string }[] = [
+  { id: 'none', label: 'Uma vez' },
+  { id: 'daily', label: 'Diário' },
+  { id: 'weekly', label: 'Semanal' },
+  { id: 'monthly', label: 'Mensal' },
+];
+
+/** Fixed ids for built-in projects (used by modules that need to find them). */
+export const PROJECT_IDS = {
+  melbourne: 'proj-melbourne',
+  vistoEua: 'proj-visto-eua',
+} as const;

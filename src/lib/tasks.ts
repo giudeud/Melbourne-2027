@@ -6,7 +6,7 @@ export function newTask(partial: Partial<Task> = {}): Task {
     id: uid(),
     title: '',
     description: '',
-    category: 'documentacao',
+    category: 'geral',
     priority: 'medium',
     status: 'backlog',
     sprintId: null,
@@ -17,6 +17,14 @@ export function newTask(partial: Partial<Task> = {}): Task {
     attachments: [],
     order: Date.now(),
     completedAt: null,
+    projectId: null,
+    scheduledDate: null,
+    dueTime: null,
+    hardDeadline: false,
+    estimateMin: null,
+    dependsOn: [],
+    financialImpact: false,
+    stage: null,
     ...partial,
   };
 }
@@ -41,13 +49,20 @@ export function setTaskStatus(d: AppData, id: string, status: TaskStatus): AppDa
 }
 
 export function deleteTask(d: AppData, id: string): AppData {
-  return { ...d, tasks: d.tasks.filter((t) => t.id !== id) };
+  // also drop it from other tasks' dependency lists and unlink reminders/transactions (history keeps a snapshot)
+  return {
+    ...d,
+    tasks: d.tasks.filter((t) => t.id !== id).map((t) => (t.dependsOn.includes(id) ? { ...t, dependsOn: t.dependsOn.filter((x) => x !== id) } : t)),
+    reminders: d.reminders.map((r) => (r.taskId === id ? { ...r, taskId: null } : r)),
+    transactions: d.transactions.map((x) => (x.taskId === id ? { ...x, taskId: null } : x)),
+  };
 }
 
 export type DeadlineFilter = 'all' | 'overdue' | 'week' | 'month' | 'none' | 'has';
 
 export interface TaskFilters {
   q: string;
+  project: string; // 'all' | 'none' | id
   sprint: string; // 'all' | 'none' | id
   category: string;
   priority: string;
@@ -55,12 +70,13 @@ export interface TaskFilters {
   deadline: DeadlineFilter;
 }
 
-export const emptyFilters: TaskFilters = { q: '', sprint: 'all', category: 'all', priority: 'all', status: 'all', deadline: 'all' };
+export const emptyFilters: TaskFilters = { q: '', project: 'all', sprint: 'all', category: 'all', priority: 'all', status: 'all', deadline: 'all' };
 
 export function applyFilters(tasks: Task[], f: TaskFilters): Task[] {
   const q = f.q.trim().toLowerCase();
   return tasks.filter((t) => {
     if (q && !t.title.toLowerCase().includes(q)) return false;
+    if (f.project !== 'all' && (f.project === 'none' ? t.projectId !== null : t.projectId !== f.project)) return false;
     if (f.sprint !== 'all' && (f.sprint === 'none' ? t.sprintId !== null : t.sprintId !== f.sprint)) return false;
     if (f.category !== 'all' && t.category !== f.category) return false;
     if (f.priority !== 'all' && t.priority !== f.priority) return false;

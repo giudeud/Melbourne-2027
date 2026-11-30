@@ -5,7 +5,8 @@ export type CategoryId =
   | 'financeiro'
   | 'imigracao'
   | 'aupair'
-  | 'viagem';
+  | 'viagem'
+  | 'geral';
 
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
 export type TaskStatus = 'backlog' | 'todo' | 'in_progress' | 'done';
@@ -39,6 +40,15 @@ export interface Task {
   attachments: Attachment[];
   order: number;
   completedAt: string | null;
+  // --- Command Center (v2) ---
+  projectId: string | null;
+  scheduledDate: string | null; // day planned to work on it (YYYY-MM-DD)
+  dueTime: string | null; // HH:mm (America/Sao_Paulo)
+  hardDeadline: boolean; // deadline absoluto: never moved automatically
+  estimateMin: number | null;
+  dependsOn: string[]; // task ids that must be done first
+  financialImpact: boolean;
+  stage: string | null;
 }
 
 export type SprintStatus = 'planned' | 'active' | 'completed';
@@ -88,6 +98,7 @@ export interface DocumentItem {
   fileUrl: string;
   notes: string;
   translationSteps: TranslationSteps;
+  projectId?: string | null;
 }
 
 export interface Deposit {
@@ -192,9 +203,113 @@ export interface Note {
 
 export interface Settings {
   userName: string;
-  moveDate: string; // YYYY-MM-DD target
+  moveDate: string; // YYYY-MM-DD target (Melbourne)
   moveLabel: string;
   bannerUrl: string;
+  dailyCapacityMin: number;
+  notifyEnabled: boolean;
+  lastDailySummary: string | null;
+  lastWeeklySummary: string | null;
+}
+
+export type Area = 'pessoal' | 'profissional' | 'financeiro' | 'saude' | 'criativo' | 'imigracao' | 'comunidade';
+export type ProjectStatus = 'planned' | 'active' | 'paused' | 'done';
+
+export interface Project {
+  id: string;
+  name: string;
+  area: Area;
+  description: string;
+  status: ProjectStatus;
+  deadline: string | null;
+  hardDeadline: boolean;
+  owner: string;
+  stages: string[];
+  color: string;
+  createdAt: string;
+}
+
+export type TxType = 'income' | 'expense';
+/** income: planned → pending (a receber) → received. expense: planned → pending (a pagar) → paid. */
+export type TxStatus = 'planned' | 'pending' | 'paid' | 'received' | 'cancelled';
+
+export interface Transaction {
+  id: string;
+  description: string;
+  type: TxType;
+  status: TxStatus;
+  amount: number | null; // null = valor ainda não definido
+  currency: 'BRL' | 'AUD' | 'USD';
+  dueDate: string | null; // vencimento / previsão
+  date: string | null; // data efetiva (pago/recebido)
+  scope: 'PF' | 'PJ' | null;
+  category: string;
+  counterparty: string;
+  projectId: string | null;
+  taskId: string | null;
+  notes: string;
+  source: { importId: string; row: number; hash: string } | null;
+}
+
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+
+export interface Reminder {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD (first occurrence)
+  time: string; // HH:mm America/Sao_Paulo
+  recurrence: Recurrence;
+  until: string | null;
+  taskId: string | null;
+  projectId: string | null;
+  enabled: boolean;
+  lastFired: string | null; // 'YYYY-MM-DDTHH:mm' of the last occurrence notified
+  notes: string;
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  relation: string;
+  notes: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  at: string; // ISO
+  entity: string;
+  entityId: string;
+  action: 'create' | 'update' | 'delete';
+  summary: string;
+  snapshot: unknown | null; // previous state, so deleted items can be restored
+}
+
+export interface ImportRecord {
+  id: string;
+  at: string;
+  fileName: string;
+  fileUrl: string; // original file preserved untouched
+  sheet: string;
+  rows: number;
+  imported: number;
+  duplicates: number;
+  formulas: number;
+  notes: string;
+}
+
+export interface UsVisa {
+  visaType: string;
+  previousExpiry: string;
+  status: string;
+  ds160Id: string;
+  ds160Status: string;
+  feeStatus: 'not_paid' | 'awaiting_confirmation' | 'paid_confirmed';
+  feeReceiptUrl: string;
+  confirmationUrl: string;
+  interview: 'unknown' | 'waived' | 'required';
+  interviewDate: string | null;
+  lastChecked: string | null;
+  notes: string;
 }
 
 export interface AppData {
@@ -209,4 +324,12 @@ export interface AppData {
   notes: Note[];
   settings: Settings;
   updatedAt: string;
+  // --- Command Center (v2) ---
+  projects: Project[];
+  transactions: Transaction[];
+  reminders: Reminder[];
+  contacts: Contact[];
+  history: HistoryEntry[];
+  imports: ImportRecord[];
+  usVisa: UsVisa;
 }

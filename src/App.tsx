@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import {
   BookOpen,
@@ -6,64 +6,71 @@ import {
   Check,
   CloudOff,
   FileText,
+  FolderKanban,
+  History as HistoryIcon,
   Home,
-  KanbanSquare,
   ListChecks,
   Loader2,
   LogOut,
   Menu,
   Plane,
   Settings as SettingsIcon,
-  Timer,
-  Users,
+  User,
+  Bell,
   Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import { useStore } from './store/Store';
-import Overview from './pages/Overview';
+import Dashboard from './pages/Dashboard';
 import MyTasks from './pages/MyTasks';
-import Kanban from './pages/Kanban';
-import Sprints from './pages/Sprints';
-import Documents from './pages/Documents';
-import Finance from './pages/Finance';
-import VisaPage from './pages/Visa';
-import AuPair from './pages/AuPair';
+import Projects from './pages/Projects';
+import FinanceHub from './pages/FinanceHub';
+import Melbourne from './pages/Melbourne';
+import Personal from './pages/Personal';
+import Immigration from './pages/Immigration';
 import CalendarPage from './pages/Calendar';
+import Reminders from './pages/Reminders';
 import Notes from './pages/Notes';
+import History from './pages/History';
 import SettingsPage from './pages/Settings';
-import { fmtDateTime } from './lib/utils';
+import { CommandBar } from './components/CommandBar';
+import { ReminderRunner } from './components/ReminderRunner';
+import { fmtDateTime, todayISO } from './lib/utils';
 
-export type RouteId =
-  | 'overview'
-  | 'tasks'
-  | 'kanban'
-  | 'sprints'
-  | 'documents'
-  | 'finance'
-  | 'visa'
-  | 'aupair'
-  | 'calendar'
-  | 'notes'
-  | 'settings';
+type Route = { id: string; sub?: string };
+type NavItem = { id: string; label: string; icon: LucideIcon; render: (sub?: string) => ReactNode };
 
-const NAV: { id: RouteId; label: string; icon: LucideIcon; page: ComponentType }[] = [
-  { id: 'overview', label: 'Overview', icon: Home, page: Overview },
-  { id: 'tasks', label: 'My Tasks', icon: ListChecks, page: MyTasks },
-  { id: 'kanban', label: 'Kanban Board', icon: KanbanSquare, page: Kanban },
-  { id: 'sprints', label: 'Sprints', icon: Timer, page: Sprints },
-  { id: 'documents', label: 'Documents', icon: FileText, page: Documents },
-  { id: 'finance', label: 'Financial Tracker', icon: Wallet, page: Finance },
-  { id: 'visa', label: 'Visa Tracker', icon: Plane, page: VisaPage },
-  { id: 'aupair', label: 'Au Pair / AIFS', icon: Users, page: AuPair },
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays, page: CalendarPage },
-  { id: 'notes', label: 'Notes & Logs', icon: BookOpen, page: Notes },
-  { id: 'settings', label: 'Settings', icon: SettingsIcon, page: SettingsPage },
+const NAV: NavItem[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: Home, render: () => <Dashboard /> },
+  { id: 'tasks', label: 'My Tasks', icon: ListChecks, render: () => <MyTasks /> },
+  { id: 'projects', label: 'Projects', icon: FolderKanban, render: (sub) => <Projects id={sub} /> },
+  { id: 'finance', label: 'Finance', icon: Wallet, render: () => <FinanceHub /> },
+  { id: 'melbourne', label: 'Melbourne', icon: Plane, render: (sub) => <Melbourne tab={sub} /> },
+  { id: 'personal', label: 'Personal', icon: User, render: () => <Personal /> },
+  { id: 'immigration', label: 'Immigration & Documents', icon: FileText, render: (sub) => <Immigration tab={sub} /> },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays, render: () => <CalendarPage /> },
+  { id: 'reminders', label: 'Reminders', icon: Bell, render: () => <Reminders /> },
+  { id: 'notes', label: 'Notes & Logs', icon: BookOpen, render: () => <Notes /> },
+  { id: 'history', label: 'History', icon: HistoryIcon, render: () => <History /> },
+  { id: 'settings', label: 'Settings', icon: SettingsIcon, render: () => <SettingsPage /> },
 ];
 
-const readRoute = (): RouteId => {
-  const h = window.location.hash.replace(/^#\/?/, '') as RouteId;
-  return NAV.some((n) => n.id === h) ? h : 'overview';
+/** Links from the MELBOURNE ’27 version keep working. */
+const LEGACY: Record<string, string> = {
+  overview: 'melbourne/overview',
+  kanban: 'melbourne/kanban',
+  sprints: 'melbourne/sprints',
+  documents: 'immigration/documents',
+  visa: 'immigration/visa462',
+  aupair: 'melbourne/aupair',
+};
+
+const readRoute = (): Route => {
+  let h = window.location.hash.replace(/^#\/?/, '');
+  if (LEGACY[h]) h = LEGACY[h];
+  const [id, sub] = h.split('/');
+  return NAV.some((n) => n.id === id) ? { id, sub } : { id: 'dashboard' };
 };
 
 function SaveIndicator() {
@@ -88,8 +95,8 @@ function SaveIndicator() {
 }
 
 export default function App({ onSignOut }: { onSignOut: () => void }) {
-  const { user } = useStore();
-  const [route, setRoute] = useState<RouteId>(readRoute);
+  const { user, data } = useStore();
+  const [route, setRoute] = useState<Route>(readRoute);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -102,14 +109,15 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     return () => window.removeEventListener('hashchange', on);
   }, []);
 
-  const Page = NAV.find((n) => n.id === route)!.page;
+  const item = NAV.find((n) => n.id === route.id)!;
+  const overdue = data.tasks.filter((t) => t.status !== 'done' && t.dueDate && t.dueDate < todayISO()).length;
 
   const sidebar = (
     <nav className="flex flex-col h-full">
       <div className="px-5 pt-6 pb-5">
-        <a href="#/overview" className="block">
-          <p className="font-bold tracking-tight text-[17px]">MELBOURNE ’27</p>
-          <p className="text-[11px] text-ink-muted mt-0.5">Work &amp; Holiday / Au Pair</p>
+        <a href="#/dashboard" className="block">
+          <p className="font-bold tracking-tight text-[16px]">Command Center</p>
+          <p className="text-[11px] text-ink-muted mt-0.5">Personal &amp; professional</p>
         </a>
       </div>
       <ul className="px-3 space-y-0.5 flex-1 overflow-y-auto">
@@ -119,11 +127,12 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
               href={`#/${n.id}`}
               className={clsx(
                 'flex items-center gap-2.5 h-8 px-2.5 rounded-md text-[13.5px] transition-colors',
-                route === n.id ? 'bg-stone-200/70 text-ink font-medium' : 'text-ink-soft hover:bg-stone-100',
+                route.id === n.id ? 'bg-stone-200/70 text-ink font-medium' : 'text-ink-soft hover:bg-stone-100',
               )}
             >
-              <n.icon size={15} className={route === n.id ? 'text-ink' : 'text-ink-muted'} />
-              {n.label}
+              <n.icon size={15} className={route.id === n.id ? 'text-ink' : 'text-ink-muted'} />
+              <span className="flex-1 truncate">{n.label}</span>
+              {n.id === 'tasks' && overdue > 0 && <span className="text-[10px] font-semibold text-crit">{overdue}</span>}
             </a>
           </li>
         ))}
@@ -132,7 +141,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
         <SaveIndicator />
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium truncate">{user.name || 'Minha conta'}</p>
+            <p className="text-[13px] font-medium truncate">{data.settings.userName || user.name || 'Minha conta'}</p>
             <p className="text-[11px] text-ink-faint truncate">{user.email}</p>
           </div>
           <button onClick={onSignOut} className="p-1.5 rounded-md text-ink-muted hover:bg-stone-100" title="Sair" aria-label="Sair">
@@ -147,12 +156,11 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     <div className="min-h-screen bg-paper text-ink">
       <aside className="hidden lg:block fixed inset-y-0 left-0 w-60 border-r border-line bg-[#F6F5F2]">{sidebar}</aside>
 
-      {/* Mobile top bar */}
       <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 border-b border-line bg-paper/90 backdrop-blur">
         <button onClick={() => setOpen(true)} className="p-2 -ml-2" aria-label="Abrir menu">
           <Menu size={20} />
         </button>
-        <span className="font-bold tracking-tight">MELBOURNE ’27</span>
+        <span className="font-bold tracking-tight">Command Center</span>
         <span className="w-8" />
       </header>
       {open && (
@@ -168,10 +176,14 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
       )}
 
       <main className="lg:pl-60">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-10">
-          <Page />
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 py-5 lg:py-8">
+          <div className="mb-6">
+            <CommandBar />
+          </div>
+          <div key={`${route.id}/${route.sub ?? ''}`}>{item.render(route.sub)}</div>
         </div>
       </main>
+      <ReminderRunner />
     </div>
   );
 }

@@ -3,7 +3,53 @@ export const uid = () =>
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36));
 
-export const todayISO = () => toISODate(new Date());
+export const TIMEZONE = 'America/Sao_Paulo';
+
+/** Current date/time in America/Sao_Paulo, regardless of the device timezone. */
+export function nowSP(): { date: string; time: string; stamp: string; weekday: number } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    weekday: 'short',
+  }).formatToParts(new Date());
+  const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  const date = `${g('year')}-${g('month')}-${g('day')}`;
+  const time = `${g('hour')}:${g('minute')}`;
+  const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(g('weekday'));
+  return { date, time, stamp: `${date}T${time}`, weekday: wd };
+}
+
+export const todayISO = () => nowSP().date;
+
+export function addDaysISO(iso: string, n: number): string {
+  const d = parseDate(iso)!;
+  return toISODate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+}
+
+/** Monday of the week containing iso. */
+export function weekStartISO(iso: string): string {
+  const d = parseDate(iso)!;
+  const dow = (d.getDay() + 6) % 7;
+  return addDaysISO(iso, -dow);
+}
+
+export const WEEKDAYS_LONG = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+export function fmtWeekday(iso: string | null | undefined): string {
+  const d = parseDate(iso);
+  return d ? WEEKDAYS_LONG[d.getDay()] : '';
+}
+
+export function fmtMinutes(min: number): string {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
+}
 
 export function toISODate(d: Date): string {
   const y = d.getFullYear();
@@ -59,7 +105,7 @@ export function relativeDue(s: string | null | undefined): string {
   return `em ${n} dias`;
 }
 
-export const fmtMoney = (v: number, cur: 'AUD' | 'BRL') =>
+export const fmtMoney = (v: number, cur: 'AUD' | 'BRL' | 'USD') =>
   new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: cur,
